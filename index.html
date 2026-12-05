@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#1d4ed8">
+  <meta name="theme-color" content="#0a3d2f">
   <meta name="description" content="Учёт клиентов, заказов и денег в строительном бизнесе. Работает офлайн.">
-  <title>СтройУчёт — клиенты и подряды</title>
+  <title>САМОНИСТРОЙ76 — учёт заказов и денег</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="СтройУчёт">
+  <meta name="apple-mobile-web-app-title" content="САМОНИСТРОЙ76">
   <link rel="stylesheet" href="styles.css">
   <script>
     // Service worker регистрируем только по http(s): на file:// он недоступен.
@@ -27,8 +27,8 @@
   <!-- Экран блокировки PIN-кодом -->
   <div id="lock-screen" class="lock-screen" hidden>
     <form id="lock-form" class="lock-card" novalidate>
-      <div class="lock-icon" aria-hidden="true">🔒</div>
-      <h1>СтройУчёт</h1>
+      <div class="lock-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
+      <h1>САМОНИСТРОЙ76</h1>
       <p class="lock-sub">Введите PIN-код для доступа</p>
       <input id="lock-pin" class="lock-input" type="password" inputmode="numeric"
         autocomplete="off" maxlength="12" placeholder="PIN" aria-label="PIN-код">
@@ -40,10 +40,10 @@
 
   <header class="topbar">
     <div class="brand">
-      <span class="logo" aria-hidden="true">🏗️</span>
+      <span class="logo"><img src="icons/logo.png" alt="САМОНИСТРОЙ76"></span>
       <div class="brand-text">
-        <strong>СтройУчёт</strong>
-        <span>клиенты, заказы, подряды</span>
+        <strong>САМОНИСТРОЙ76</strong>
+        <span>благоустройство и строительство</span>
       </div>
     </div>
     <nav class="tabs" aria-label="Разделы">

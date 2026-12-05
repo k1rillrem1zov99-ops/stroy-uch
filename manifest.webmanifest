@@ -1,14 +1,14 @@
 {
-  "name": "СтройУчёт — клиенты, заказы, деньги",
-  "short_name": "СтройУчёт",
-  "description": "Учёт клиентов, заказов и денег в строительном бизнесе. Работает офлайн.",
+  "name": "САМОНИСТРОЙ76 — учёт заказов и денег",
+  "short_name": "САМОНИСТРОЙ76",
+  "description": "Учёт клиентов, заказов и денег. Благоустройство и строительство. Работает офлайн.",
   "lang": "ru",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#0f172a",
-  "theme_color": "#1d4ed8",
+  "background_color": "#0a3d2f",
+  "theme_color": "#0a3d2f",
   "icons": [
     {
       "src": "icons/icon-192.png",

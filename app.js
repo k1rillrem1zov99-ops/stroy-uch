@@ -54,6 +54,24 @@ let moneyOrderId = null;
 
 /* ---------- Мелкие помощники ---------- */
 
+/* ---------- SVG-иконки (вместо эмодзи) ---------- */
+
+const SVG_ICONS = {
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  clipboard: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6"/><path d="M9 16h4"/>',
+  wallet: '<path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+  camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="4"/>',
+  lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'
+};
+
+function iconSvg(name) {
+  const body = SVG_ICONS[name] || SVG_ICONS.search;
+  return '<svg class="svg-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" ' +
+    'stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    body + '</svg>';
+}
+
 function $(selector, root = document) { return root.querySelector(selector); }
 function $$(selector, root = document) { return Array.from(root.querySelectorAll(selector)); }
 
@@ -490,11 +508,11 @@ function renderClients() {
 
   if (!items.length) {
     if (state.clients.length) {
-      list.innerHTML = '<div class="empty"><div class="empty-icon">🔍</div><p>Ничего не найдено. Измените поиск.</p></div>';
+      list.innerHTML = '<div class="empty"><div class="empty-icon">' + iconSvg('search') + '</div><p>Ничего не найдено. Измените поиск.</p></div>';
     } else {
       list.innerHTML =
         '<div class="empty">' +
-          '<div class="empty-icon">👥</div>' +
+          '<div class="empty-icon">' + iconSvg('users') + '</div>' +
           '<p>Клиентов пока нет. Добавьте первого — и сможете создавать для него заказы.</p>' +
           '<div class="empty-actions">' +
             '<button class="btn primary" data-action="add-client" type="button">+ Первый клиент</button>' +
@@ -546,11 +564,11 @@ function renderOrders() {
 
   if (!items.length) {
     if (state.orders.length) {
-      list.innerHTML = '<div class="empty"><div class="empty-icon">🔍</div><p>Ничего не найдено. Измените поиск или фильтр.</p></div>';
+      list.innerHTML = '<div class="empty"><div class="empty-icon">' + iconSvg('search') + '</div><p>Ничего не найдено. Измените поиск или фильтр.</p></div>';
     } else {
       list.innerHTML =
         '<div class="empty">' +
-          '<div class="empty-icon">📋</div>' +
+          '<div class="empty-icon">' + iconSvg('clipboard') + '</div>' +
           '<p>Заказов пока нет. Добавьте первый заказ — укажите объект, клиента, сумму и сроки.</p>' +
           '<div class="empty-actions">' +
             '<button class="btn primary" data-action="add-order" type="button">+ Первый заказ</button>' +
@@ -695,7 +713,7 @@ function renderMoneyJournal() {
 
   if (!ops.length) {
     const hasAny = collectOps().length > 0;
-    list.innerHTML = '<div class="empty"><div class="empty-icon">💰</div><p>' +
+    list.innerHTML = '<div class="empty"><div class="empty-icon">' + iconSvg('wallet') + '</div><p>' +
       (hasAny
         ? 'Ничего не найдено. Измените поиск или фильтр.'
         : state.orders.length
@@ -1416,7 +1434,7 @@ function renderPhotos() {
     : '';
 
   if (!photos.length) {
-    grid.innerHTML = '<div class="empty"><div class="empty-icon">📷</div>' +
+    grid.innerHTML = '<div class="empty"><div class="empty-icon">' + iconSvg('camera') + '</div>' +
       '<p>Фото пока нет. Выберите категорию и нажмите «+ Добавить фото».</p></div>';
     return;
   }
@@ -1754,7 +1772,7 @@ function buildContractDoc(order) {
       '<li>По завершении работ стороны подписывают акт выполненных работ.</li>' +
       '<li>Споры решаются путём переговоров, при недостижении согласия — в судебном порядке.</li>' +
     '</ol>' +
-    '<p class="doc-muted">Документ сформирован автоматически в приложении «СтройУчёт». ' +
+    '<p class="doc-muted">Документ сформирован автоматически в приложении «САМОНИСТРОЙ76». ' +
     'Перед подписанием проверьте данные и при необходимости дополните условия.</p>' +
     docSignatures();
 }
@@ -1782,7 +1800,7 @@ function buildActDoc(order) {
     '<p>Оплачено на дату акта: ' + esc(fmtMoney(paid)) + '.</p>' +
     '<p>Работы выполнены в полном объёме, в установленные сроки и с надлежащим качеством. ' +
     'Заказчик претензий по объёму, качеству и срокам выполнения работ не имеет.</p>' +
-    '<p class="doc-muted">Документ сформирован автоматически в приложении «СтройУчёт». ' +
+    '<p class="doc-muted">Документ сформирован автоматически в приложении «САМОНИСТРОЙ76». ' +
     'Проверьте данные перед подписанием.</p>' +
     docSignatures();
 }
