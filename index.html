@@ -1,0 +1,563 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1d4ed8">
+  <meta name="description" content="Учёт клиентов, заказов и денег в строительном бизнесе. Работает офлайн.">
+  <title>СтройУчёт — клиенты и подряды</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="СтройУчёт">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    // Service worker регистрируем только по http(s): на file:// он недоступен.
+    if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(err => {
+          console.warn('Service worker не зарегистрирован:', err);
+        });
+      });
+    }
+  </script>
+</head>
+<body>
+  <!-- Экран блокировки PIN-кодом -->
+  <div id="lock-screen" class="lock-screen" hidden>
+    <form id="lock-form" class="lock-card" novalidate>
+      <div class="lock-icon" aria-hidden="true">🔒</div>
+      <h1>СтройУчёт</h1>
+      <p class="lock-sub">Введите PIN-код для доступа</p>
+      <input id="lock-pin" class="lock-input" type="password" inputmode="numeric"
+        autocomplete="off" maxlength="12" placeholder="PIN" aria-label="PIN-код">
+      <p id="lock-error" class="form-error" hidden>Неверный PIN. Попробуйте ещё раз.</p>
+      <button class="btn primary lock-btn" type="submit">Открыть</button>
+      <p class="lock-note">Данные хранятся только на этом устройстве.</p>
+    </form>
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">🏗️</span>
+      <div class="brand-text">
+        <strong>СтройУчёт</strong>
+        <span>клиенты, заказы, подряды</span>
+      </div>
+    </div>
+    <nav class="tabs" aria-label="Разделы">
+      <button class="tab active" data-tab="clients" type="button">Клиенты</button>
+      <button class="tab" data-tab="orders" type="button">Заказы<span class="tab-badge" id="tab-orders-badge" hidden></span></button>
+      <button class="tab" data-tab="money" type="button">Деньги</button>
+      <button class="tab" data-tab="reports" type="button">Отчёты</button>
+    </nav>
+  </header>
+
+  <div id="storage-warning" class="warn" hidden>
+    ⚠️ Этот браузер не разрешает сохранять данные автоматически. Приложение будет работать,
+    но данные пропадут после закрытия. Скачайте копию и откройте приложение в Chrome или Edge.
+  </div>
+
+  <div id="backup-reminder" class="warn backup-reminder" hidden>
+    <span id="backup-reminder-text"></span>
+    <span class="backup-reminder-actions">
+      <button id="reminder-backup" class="btn ghost small" type="button">Скачать копию</button>
+      <button id="reminder-later" class="btn ghost small" type="button">Позже</button>
+    </span>
+  </div>
+
+  <main>
+    <!-- КЛИЕНТЫ -->
+    <section id="panel-clients" class="panel">
+      <div class="toolbar">
+        <input id="client-search" class="search" type="search" placeholder="Поиск: имя, телефон, адрес…" autocomplete="off">
+        <button class="btn primary" data-action="add-client" type="button">+ Клиент</button>
+      </div>
+      <div id="clients-list" class="list"></div>
+    </section>
+
+    <!-- ЗАКАЗЫ -->
+    <section id="panel-orders" class="panel" hidden>
+      <div class="stats">
+        <div class="stat">
+          <span class="stat-value" id="stat-total">0</span>
+          <span class="stat-label">Заказов всего</span>
+        </div>
+        <div class="stat">
+          <span class="stat-value" id="stat-active">0</span>
+          <span class="stat-label">В работе и новых</span>
+        </div>
+        <div class="stat">
+          <span class="stat-value" id="stat-sum">0 ₽</span>
+          <span class="stat-label">Сумма договоров</span>
+        </div>
+      </div>
+
+      <div id="attention" class="attention" hidden>
+        <div class="attention-head">
+          <span class="attention-head-title">Требует внимания</span>
+          <span class="attention-count" id="attention-count">0</span>
+        </div>
+        <div id="attention-list" class="attention-list"></div>
+      </div>
+
+      <div class="toolbar">
+        <input id="order-search" class="search" type="search" placeholder="Поиск: номер, объект, клиент, договор…" autocomplete="off">
+        <select id="order-status" class="select" aria-label="Фильтр по статусу">
+          <option value="all">Все статусы</option>
+          <option value="Новый">Новый</option>
+          <option value="В работе">В работе</option>
+          <option value="Сдан">Сдан</option>
+          <option value="Оплачен">Оплачен</option>
+          <option value="Отменён">Отменён</option>
+        </select>
+        <button class="btn primary" data-action="add-order" type="button">+ Заказ</button>
+      </div>
+      <p class="hint">Сумма договоров считается без отменённых заказов.</p>
+      <div id="orders-list" class="list"></div>
+    </section>
+
+    <!-- ДЕНЬГИ -->
+    <section id="panel-money" class="panel" hidden>
+      <div class="stats stats-4">
+        <div class="stat">
+          <span class="stat-value pos" id="money-in">0 ₽</span>
+          <span class="stat-label">Получено от клиентов</span>
+        </div>
+        <div class="stat">
+          <span class="stat-value neg" id="money-out">0 ₽</span>
+          <span class="stat-label">Потрачено</span>
+        </div>
+        <div class="stat">
+          <span class="stat-value" id="money-profit">0 ₽</span>
+          <span class="stat-label">Прибыль по договорам</span>
+        </div>
+        <div class="stat">
+          <span class="stat-value" id="money-debt">0 ₽</span>
+          <span class="stat-label">Долги клиентов</span>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <select id="money-order-select" class="select" aria-label="Выбрать заказ для операции">
+          <option value="">— выбрать заказ —</option>
+        </select>
+        <input id="money-search" class="search" type="search" placeholder="Поиск: заказ, объект, комментарий…" autocomplete="off">
+        <select id="money-filter" class="select" aria-label="Тип операции">
+          <option value="all">Все операции</option>
+          <option value="in">Только платежи</option>
+          <option value="out">Только расходы</option>
+        </select>
+      </div>
+      <p class="hint">Выберите заказ в списке — откроется окно, где вносятся полученные деньги и расходы.
+      Прибыль и долги считаются без отменённых заказов.</p>
+      <div id="money-list" class="list"></div>
+    </section>
+
+    <!-- ОТЧЁТЫ -->
+    <section id="panel-reports" class="panel" hidden>
+      <div class="report-controls">
+        <label class="field">
+          <span>Период</span>
+          <select id="report-period">
+            <option value="month">Этот месяц</option>
+            <option value="prev-month">Прошлый месяц</option>
+            <option value="quarter">Этот квартал</option>
+            <option value="year">Этот год</option>
+            <option value="all">Всё время</option>
+            <option value="custom">Свой период</option>
+          </select>
+        </label>
+        <label class="field" id="report-from-wrap" hidden>
+          <span>С</span>
+          <input id="report-from" type="date">
+        </label>
+        <label class="field" id="report-to-wrap" hidden>
+          <span>По</span>
+          <input id="report-to" type="date">
+        </label>
+        <button id="report-csv" class="btn ghost" type="button">Скачать CSV</button>
+      </div>
+
+      <p class="hint" id="report-range"></p>
+      <p class="form-error" id="report-error" hidden></p>
+
+      <div class="stats stats-4">
+        <div class="stat">
+          <span class="stat-value pos" id="rep-in">0 ₽</span>
+          <span class="stat-label">Получено от клиентов</span>
+        </div>
+        <div class="stat">
+          <span class="stat-value neg" id="rep-out">0 ₽</span>
+          <span class="stat-label">Израсходовано</span>
+        </div>
+        <div class="stat">
+          <span class="stat-value" id="rep-profit">0 ₽</span>
+          <span class="stat-label">Прибыль по кассе</span>
+        </div>
+        <div class="stat">
+          <span class="stat-value" id="rep-orders">0</span>
+          <span class="stat-label">Новых заказов</span>
+        </div>
+      </div>
+
+      <div class="report-grid">
+        <section class="report-block">
+          <h3>Расходы по категориям</h3>
+          <div id="rep-expenses" class="report-rows"></div>
+        </section>
+        <section class="report-block">
+          <h3>Поступления по назначению</h3>
+          <div id="rep-payments" class="report-rows"></div>
+        </section>
+        <section class="report-block">
+          <h3>Новые заказы за период</h3>
+          <div id="rep-new-orders" class="report-rows"></div>
+        </section>
+        <section class="report-block">
+          <h3>Долги клиентов (на сейчас)</h3>
+          <div id="rep-debts" class="report-rows"></div>
+        </section>
+      </div>
+
+      <p class="hint">«Получено» и «израсходовано» считаются по датам платежей и расходов.
+      «Прибыль по кассе» = получено − израсходовано. Долги показаны на текущий момент
+      и от периода не зависят.</p>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="foot-note">
+      Данные хранятся только в этом браузере. Делайте резервную копию.
+    </div>
+    <div class="foot-actions">
+      <button id="btn-settings" class="btn ghost" type="button">Настройки</button>
+      <button id="btn-backup" class="btn ghost" type="button">Скачать копию</button>
+      <label class="btn ghost" for="import-file">Загрузить копию</label>
+      <input id="import-file" type="file" accept="application/json,.json" hidden>
+    </div>
+  </footer>
+
+  <!-- Область печати документов: видна только при печати -->
+  <div id="print-root" class="print-root" aria-hidden="true"></div>
+
+  <!-- Форма клиента -->
+  <dialog id="client-dialog" class="modal">
+    <form id="client-form" class="modal-card" novalidate>
+      <div class="modal-head">
+        <h2 id="client-form-title">Новый клиент</h2>
+        <button type="button" class="icon-btn" data-close="client-dialog" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="grid">
+        <label class="field span2">
+          <span>Имя / название <b>*</b></span>
+          <input name="name" maxlength="120" required placeholder="Иван Петров / ООО «Ромашка»">
+        </label>
+        <label class="field">
+          <span>Телефон</span>
+          <input name="phone" type="tel" maxlength="40" placeholder="+7 900 000-00-00">
+        </label>
+        <label class="field">
+          <span>Адрес</span>
+          <input name="address" maxlength="200" placeholder="Город, улица, дом">
+        </label>
+        <label class="field span2">
+          <span>Заметка</span>
+          <textarea name="note" rows="3" maxlength="500" placeholder="Что важно помнить об этом клиенте"></textarea>
+        </label>
+      </div>
+      <p class="form-error" id="client-error" hidden>Укажите имя или название клиента.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" data-close="client-dialog">Отмена</button>
+        <button type="submit" class="btn primary">Сохранить</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Форма заказа -->
+  <dialog id="order-dialog" class="modal">
+    <form id="order-form" class="modal-card" novalidate>
+      <div class="modal-head">
+        <h2 id="order-form-title">Новый заказ</h2>
+        <button type="button" class="icon-btn" data-close="order-dialog" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="grid">
+        <label class="field">
+          <span>Номер заказа</span>
+          <input name="number" readonly>
+        </label>
+        <label class="field">
+          <span>Статус</span>
+          <select name="status">
+            <option>Новый</option>
+            <option>В работе</option>
+            <option>Сдан</option>
+            <option>Оплачен</option>
+            <option>Отменён</option>
+          </select>
+        </label>
+        <label class="field span2">
+          <span>Клиент <b>*</b></span>
+          <select name="clientId" required></select>
+        </label>
+        <label class="field span2">
+          <span>Объект / что делаем <b>*</b></span>
+          <input name="object" maxlength="200" required placeholder="Дом 120 м², участок 6 соток…">
+        </label>
+        <label class="field">
+          <span>Вид работ</span>
+          <select name="workType">
+            <option>Строительные работы</option>
+            <option>Благоустройство</option>
+            <option>Ремонт</option>
+            <option>Отделка</option>
+            <option>Прочее</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Сумма договора, ₽</span>
+          <input name="amount" type="number" min="0" step="1000" placeholder="0">
+        </label>
+        <label class="field">
+          <span>Номер договора</span>
+          <input name="contractNo" maxlength="60" placeholder="Д-14/2026">
+        </label>
+        <label class="field">
+          <span>Бригада / исполнитель</span>
+          <input name="crew" maxlength="120" placeholder="Бригада Сергея">
+        </label>
+        <label class="field">
+          <span>Дата начала</span>
+          <input name="startDate" type="date">
+        </label>
+        <label class="field">
+          <span>Дата сдачи</span>
+          <input name="endDate" type="date">
+        </label>
+        <label class="field span2">
+          <span>Заметка</span>
+          <textarea name="note" rows="3" maxlength="500" placeholder="Этапы, материалы, договорённости"></textarea>
+        </label>
+      </div>
+      <p class="form-error" id="order-error" hidden>Выберите клиента и укажите объект.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" data-close="order-dialog">Отмена</button>
+        <button type="submit" class="btn primary">Сохранить</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Деньги по заказу -->
+  <dialog id="money-dialog" class="modal modal-wide">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="money-title">Деньги по заказу</h2>
+        <button type="button" class="icon-btn" data-close="money-dialog" aria-label="Закрыть">✕</button>
+      </div>
+
+      <p class="modal-sub">«Платежи» — это деньги, которые вы получили от клиента.
+      «Расходы» — то, что потратили на этот объект.</p>
+
+      <div id="money-summary" class="money-summary"></div>
+
+      <div class="money-columns">
+        <section class="money-block">
+          <h3>Полученные деньги (платежи клиента)</h3>
+          <form id="payment-form" class="op-form" novalidate>
+            <div class="op-fields">
+              <label class="field">
+                <span>Дата</span>
+                <input name="date" type="date">
+              </label>
+              <label class="field">
+                <span>Сумма платежа, ₽</span>
+                <input name="amount" type="number" min="1" step="1000" placeholder="Например, 100000">
+              </label>
+              <label class="field">
+                <span>Назначение</span>
+                <select name="kind"></select>
+              </label>
+              <label class="field">
+                <span>Комментарий</span>
+                <input name="note" maxlength="200" placeholder="Необязательно">
+              </label>
+            </div>
+            <p class="form-error" id="payment-error" hidden></p>
+            <button class="btn primary small" type="submit">+ Записать платёж</button>
+          </form>
+          <div id="payments-list" class="ops"></div>
+        </section>
+
+        <section class="money-block">
+          <h3>Расходы на объект</h3>
+          <form id="expense-form" class="op-form" novalidate>
+            <div class="op-fields">
+              <label class="field">
+                <span>Дата</span>
+                <input name="date" type="date">
+              </label>
+              <label class="field">
+                <span>Сумма расхода, ₽</span>
+                <input name="amount" type="number" min="1" step="1000" placeholder="Например, 50000">
+              </label>
+              <label class="field">
+                <span>Категория</span>
+                <select name="category"></select>
+              </label>
+              <label class="field">
+                <span>Комментарий</span>
+                <input name="note" maxlength="200" placeholder="Необязательно">
+              </label>
+            </div>
+            <p class="form-error" id="expense-error" hidden></p>
+            <button class="btn primary small" type="submit">+ Записать расход</button>
+          </form>
+          <div id="expenses-list" class="ops"></div>
+        </section>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" data-close="money-dialog">Закрыть</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Настройки: реквизиты подрядчика -->
+  <dialog id="settings-dialog" class="modal">
+    <form id="settings-form" class="modal-card" novalidate>
+      <div class="modal-head">
+        <h2>Настройки</h2>
+        <button type="button" class="icon-btn" data-close="settings-dialog" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="grid">
+        <p class="hint span2">Реквизиты вашей компании (подрядчика). Они подставляются
+        в договор и акт. Хранятся только на этом устройстве.</p>
+        <label class="field span2">
+          <span>Название / ФИО подрядчика</span>
+          <input name="orgName" maxlength="150" placeholder="ИП Иванов Иван Иванович или ООО «Строй»">
+        </label>
+        <label class="field">
+          <span>ИНН</span>
+          <input name="orgInn" maxlength="20" placeholder="7700000000">
+        </label>
+        <label class="field">
+          <span>ОГРН / ОГРНИП</span>
+          <input name="orgOgrn" maxlength="20" placeholder="Необязательно">
+        </label>
+        <label class="field span2">
+          <span>Адрес</span>
+          <input name="orgAddress" maxlength="250" placeholder="г. Москва, ул. Примерная, 1">
+        </label>
+        <label class="field">
+          <span>Телефон</span>
+          <input name="orgPhone" maxlength="40" placeholder="+7 900 000-00-00">
+        </label>
+        <label class="field">
+          <span>Банк и счёт</span>
+          <input name="orgBank" maxlength="150" placeholder="Необязательно">
+        </label>
+        <label class="field">
+          <span>Подписант (ФИО)</span>
+          <input name="orgSigner" maxlength="100" placeholder="Иванов И. И.">
+        </label>
+        <label class="field">
+          <span>Должность подписанта</span>
+          <input name="orgSignerRole" maxlength="80" placeholder="Директор / Индивидуальный предприниматель">
+        </label>
+
+        <div class="settings-pin span2">
+          <h3>Защита PIN-кодом</h3>
+          <p class="hint">При запуске приложение будет спрашивать PIN. Это защита
+          от случайных людей, а не от целенаправленного взлома: код страницы доступен
+          любому. Данные в любом случае остаются только на этом устройстве.</p>
+          <p class="hint" id="pin-status"></p>
+          <label class="field">
+            <span>Новый PIN (4–12 цифр)</span>
+            <input id="pin-new" type="password" inputmode="numeric" maxlength="12"
+              autocomplete="off" placeholder="Например: 2468">
+          </label>
+          <p class="form-error" id="pin-error" hidden></p>
+          <div class="pin-actions">
+            <button id="pin-set" class="btn primary small" type="button">Включить / сменить PIN</button>
+            <button id="pin-clear" class="btn ghost small" type="button">Выключить защиту</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" data-close="settings-dialog">Отмена</button>
+        <button type="submit" class="btn primary">Сохранить</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Документы по заказу -->
+  <dialog id="docs-dialog" class="modal modal-wide">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="docs-title">Документы</h2>
+        <button type="button" class="icon-btn" data-close="docs-dialog" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="docs-toolbar">
+        <select id="doc-type" class="select" aria-label="Тип документа">
+          <option value="contract">Договор подряда</option>
+          <option value="act">Акт выполненных работ</option>
+        </select>
+        <button id="doc-print" class="btn primary" type="button">Печать / PDF</button>
+      </div>
+      <p class="hint" id="docs-warning" hidden>Реквизиты подрядчика не заполнены —
+      в документе останутся пустые строки. Заполните их в «Настройках».</p>
+      <div class="docs-preview-wrap">
+        <div id="docs-preview" class="doc"></div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" data-close="docs-dialog">Закрыть</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Фото объекта -->
+  <dialog id="photos-dialog" class="modal modal-wide">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="photos-title">Фото объекта</h2>
+        <button type="button" class="icon-btn" data-close="photos-dialog" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="photos-toolbar">
+        <select id="photo-kind" class="select" aria-label="Категория фото">
+          <option value="before">До</option>
+          <option value="after">После</option>
+          <option value="other" selected>Прочее</option>
+        </select>
+        <label class="btn primary" for="photo-input">+ Добавить фото</label>
+        <input id="photo-input" type="file" accept="image/*" multiple hidden>
+      </div>
+      <p class="hint photos-hint">Фото сжимаются до 1280 px и хранятся в браузере.
+      Попадают в резервную копию. Клик по фото — увеличить.</p>
+      <p class="form-error" id="photo-error" hidden></p>
+      <div class="photos-wrap">
+        <div id="photos-grid" class="photos-grid"></div>
+      </div>
+      <div class="modal-actions">
+        <span class="muted" id="photos-count"></span>
+        <button type="button" class="btn ghost" data-close="photos-dialog">Закрыть</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Просмотр увеличенного фото -->
+  <dialog id="photo-view-dialog" class="modal photo-view">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="photo-view-title">Фото</h2>
+        <button type="button" class="icon-btn" data-close="photo-view-dialog" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="photo-view-body">
+        <img id="photo-view-img" alt="Фото объекта">
+      </div>
+    </div>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
