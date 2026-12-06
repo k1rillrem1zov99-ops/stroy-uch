@@ -14,6 +14,7 @@ const STATUSES = ['Новый', 'В работе', 'Сдан', 'Оплачен',
 const WORK_TYPES = ['Строительные работы', 'Благоустройство', 'Ремонт', 'Отделка', 'Прочее'];
 const PAYMENT_KINDS = ['Аванс', 'Этап', 'Финал', 'Доплата', 'Прочее'];
 const EXPENSE_CATEGORIES = ['Материалы', 'Техника', 'Транспорт', 'Бригада', 'Прочее'];
+const STAGE_STATUSES = ['Не начат', 'В работе', 'Завершён'];
 const PHOTO_KINDS = { before: 'До', after: 'После', other: 'Прочее' };
 const PHOTO_MAX_SIDE = 1280;
 const PHOTO_JPEG_QUALITY = 0.72;
@@ -46,7 +47,7 @@ function sanitizeSettings(raw) {
   return s;
 }
 
-let state = { clients: [], orders: [], seq: { order: 1 }, settings: defaultSettings() };
+let state = { clients: [], orders: [], crews: [], workTemplates: [], seq: { order: 1 }, settings: defaultSettings() };
 let storageOk = true;
 let editingClientId = null;
 let editingOrderId = null;
@@ -161,6 +162,21 @@ function statusClass(status) {
   return STATUS_CLASS[status] || 'new';
 }
 
+function paymentRing(order) {
+  const m = orderMoney(order);
+  const pct = m.contract > 0 ? Math.min(100, Math.round((m.paid / m.contract) * 100)) : 0;
+  const r = 26;
+  const circumference = 2 * Math.PI * r;
+  const filled = circumference * pct / 100;
+  return '<span class="pay-ring" title="Оплачено ' + pct + '%">' +
+    '<svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true">' +
+      '<circle cx="32" cy="32" r="' + r + '" fill="none" stroke="#dce7dd" stroke-width="7"/>' +
+      '<circle cx="32" cy="32" r="' + r + '" fill="none" stroke="#0f7a4f" stroke-width="7" ' +
+        'stroke-linecap="round" stroke-dasharray="' + filled.toFixed(1) + ' ' + (circumference - filled).toFixed(1) + '" transform="rotate(-90 32 32)"/>' +
+      '<text x="32" y="37" text-anchor="middle" font-size="14" font-weight="700" fill="#0a3d2f">' + pct + '%</text>' +
+    '</svg></span>';
+}
+
 function nextOrderNumber() {
   const n = Number(state.seq && state.seq.order) || (state.orders.length + 1);
   return String(n).padStart(3, '0');
@@ -217,6 +233,41 @@ function sanitizePhotos(list) {
     }));
 }
 
+function sanitizeStages(list) {
+  if (!Array.isArray(list)) return [];
+  return list.filter(isPlainObject).map(s => ({
+    id: (typeof s.id === 'string' && s.id) ? s.id : uid(),
+    name: String(s.name ?? '').trim() || 'Этап',
+    amount: Math.max(0, Number(s.amount) || 0),
+    status: STAGE_STATUSES.includes(s.status) ? s.status : STAGE_STATUSES[0],
+    createdAt: Number(s.createdAt) || Date.now()
+  }));
+}
+
+function sanitizeCrews(list) {
+  if (!Array.isArray(list)) return [];
+  return list.filter(isPlainObject).map(c => ({
+    id: (typeof c.id === 'string' && c.id) ? c.id : uid(),
+    name: String(c.name ?? '').trim() || 'Бригада',
+    contact: String(c.contact ?? ''),
+    note: String(c.note ?? ''),
+    createdAt: Number(c.createdAt) || Date.now()
+  }));
+}
+
+function sanitizeWorkTemplates(list) {
+  if (!Array.isArray(list)) return [];
+  return list.filter(isPlainObject).map(t => ({
+    id: (typeof t.id === 'string' && t.id) ? t.id : uid(),
+    name: String(t.name ?? '').trim() || 'Работа',
+    workType: WORK_TYPES.includes(t.workType) ? t.workType : WORK_TYPES[0],
+    amount: Math.max(0, Number(t.amount) || 0),
+    crew: String(t.crew ?? ''),
+    note: String(t.note ?? ''),
+    createdAt: Number(t.createdAt) || Date.now()
+  }));
+}
+
 function sanitizeState(raw) {
   const src = isPlainObject(raw) ? raw : {};
   const clients = Array.isArray(src.clients)
@@ -243,11 +294,13 @@ function sanitizeState(raw) {
         startDate: String(o.startDate ?? ''),
         endDate: String(o.endDate ?? ''),
         status: STATUSES.includes(o.status) ? o.status : 'Новый',
+        crewAmount: Math.max(0, Number(o.crewAmount) || 0),
         note: String(o.note ?? ''),
         createdAt: Number(o.createdAt) || Date.now(),
         payments: sanitizePayments(o.payments),
         expenses: sanitizeExpenses(o.expenses),
-        photos: sanitizePhotos(o.photos)
+        photos: sanitizePhotos(o.photos),
+        stages: sanitizeStages(o.stages)
       }))
     : [];
 
@@ -258,7 +311,7 @@ function sanitizeState(raw) {
   });
 
   const seqOrder = Math.max(Number(src.seq && src.seq.order) || 1, maxNumber + 1);
-  return { clients, orders, seq: { order: seqOrder }, settings: sanitizeSettings(src.settings) };
+  return { clients, orders, crews: sanitizeCrews(src.crews), workTemplates: sanitizeWorkTemplates(src.workTemplates), seq: { order: seqOrder }, settings: sanitizeSettings(src.settings) };
 }
 
 /* ---------- Хранилище ---------- */
@@ -291,6 +344,13 @@ function save() {
     localStorage.setItem(CHANGE_AT_KEY, String(now));
     if (!localStorage.getItem(FIRST_USE_KEY)) {
       localStorage.setItem(FIRST_USE_KEY, String(now));
+    }
+
+    // Отправляем в облако, если пользователь вошёл (не при применении облачных данных).
+    if (cloudEnabled() && cloudGetSession() && !cloudApplyingRemote) {
+      cloudSaveState(state)
+        .then(ok => { cloudOnline = ok; renderCloudStatus(); })
+        .catch(() => { cloudOnline = false; renderCloudStatus(); });
     }
     return true;
   } catch (e) {
@@ -379,6 +439,8 @@ function renderAll() {
   renderOrders();
   renderMoney();
   renderReports();
+  renderCrews();
+  fillCrewSuggestions();
   updateBackupReminder();
 }
 
@@ -545,9 +607,20 @@ function renderClients() {
   }).join('');
 }
 
+function stageSummary(order) {
+  const stages = order.stages || [];
+  if (!stages.length) return '';
+  const p = stagesProgress(order);
+  return '<div class="stage-summary">' +
+    '<span class="stage-summary-text">Этапы: ' + p.done + ' из ' + p.total + ' · ' + p.pct + '%</span>' +
+    '<span class="stages-bar"><span class="stages-bar-fill" style="width:' + p.pct + '%"></span></span>' +
+  '</div>';
+}
+
 function renderOrders() {
   renderStats();
   renderAttention();
+  renderCrews();
 
   const query = ($('#order-search').value || '').trim().toLowerCase();
   const status = $('#order-status').value;
@@ -593,7 +666,7 @@ function renderOrders() {
           '<span class="num">№ ' + esc(o.number) + '</span>' +
           '<span class="badge ' + statusClass(o.status) + '">' + esc(o.status) + '</span>' +
         '</div>' +
-        '<div class="order-sum">' + fmtMoney(o.amount) + '</div>' +
+        '<div class="order-sum-wrap">' + paymentRing(o) + '<div class="order-sum">' + fmtMoney(o.amount) + '</div></div>' +
       '</div>' +
       '<h3 class="order-object">' + esc(o.object || 'Без названия') + '</h3>' +
       '<div class="meta">' +
@@ -610,11 +683,14 @@ function renderOrders() {
         '<div><span class="lbl">Прибыль</span><b class="' + (m.profit < 0 ? 'neg' : 'pos') + '">' + fmtMoney(m.profit) + '</b></div>' +
       '</div>' +
       (o.note ? '<p class="note">' + esc(o.note) + '</p>' : '') +
+      stageSummary(o) +
       '<div class="actions end">' +
         '<button class="btn ghost small" data-action="money-order" data-id="' + esc(o.id) + '" type="button">Оплата и расходы</button>' +
+        '<button class="btn ghost small" data-action="stages-order" data-id="' + esc(o.id) + '" type="button">Смета</button>' +
         '<button class="btn ghost small" data-action="docs-order" data-id="' + esc(o.id) + '" type="button">Документы</button>' +
         '<button class="btn ghost small" data-action="photos-order" data-id="' + esc(o.id) + '" type="button">Фото' + ((o.photos && o.photos.length) ? ' (' + o.photos.length + ')' : '') + '</button>' +
         '<button class="btn ghost small" data-action="edit-order" data-id="' + esc(o.id) + '" type="button">Изменить</button>' +
+        '<button class="btn ghost small" data-action="duplicate-order" data-id="' + esc(o.id) + '" type="button">Копировать</button>' +
         '<button class="btn danger-ghost small" data-action="delete-order" data-id="' + esc(o.id) + '" type="button">Удалить</button>' +
       '</div>' +
     '</article>';
@@ -652,6 +728,7 @@ function renderMoney() {
 
   renderMoneyOrderPicker();
   renderMoneyJournal();
+  renderCrews();
 }
 
 function renderMoneyOrderPicker() {
@@ -1004,6 +1081,163 @@ function downloadReportCsv() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/* ---------- Подтверждение закрытия формы ---------- */
+
+const formSnapshots = new WeakMap();
+
+function formDataString(form) {
+  const data = {};
+  Array.from(form.elements).forEach(el => {
+    if (!el.name) return;
+    data[el.name] = el.type === 'checkbox' ? el.checked : el.value;
+  });
+  return JSON.stringify(data);
+}
+
+function snapshotForm(form) {
+  if (form) formSnapshots.set(form, formDataString(form));
+}
+
+function isFormDirty(form) {
+  if (!form || !formSnapshots.has(form)) return false;
+  return formSnapshots.get(form) !== formDataString(form);
+}
+
+function confirmClose(dialog) {
+  const form = dialog.querySelector('form');
+  if (!isFormDirty(form)) return true;
+  return confirm('Закрыть без сохранения? Введённые данные будут потеряны.');
+}
+
+/* ---------- Бригады ---------- */
+
+let editingCrewId = null;
+
+function crewStats(name) {
+  const key = String(name || '').trim().toLowerCase();
+  const orders = state.orders.filter(o => String(o.crew || '').trim().toLowerCase() === key && key !== '');
+  const crewAmount = orders.reduce((sum, o) => sum + (Number(o.crewAmount) || 0), 0);
+  const paid = orders.reduce((sum, o) =>
+    sum + (o.expenses || [])
+      .filter(e => e.category === 'Бригада')
+      .reduce((s, e) => s + (Number(e.amount) || 0), 0), 0);
+  return { orders: orders, crewAmount: crewAmount, paid: paid, debt: crewAmount - paid };
+}
+
+function renderCrews() {
+  const query = ($('#crew-search').value || '').trim().toLowerCase();
+  const list = $('#crews-list');
+  if (!list) return;
+
+  let items = (state.crews || []).slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  if (query) {
+    items = items.filter(c => [c.name, c.contact, c.note].join(' ').toLowerCase().includes(query));
+  }
+
+  if (!items.length) {
+    if ((state.crews || []).length) {
+      list.innerHTML = '<div class="empty"><div class="empty-icon">' + iconSvg('search') + '</div><p>Ничего не найдено.</p></div>';
+    } else {
+      list.innerHTML = '<div class="empty"><div class="empty-icon">' + iconSvg('users') + '</div>' +
+        '<p>Добавьте бригады и исполнителей. В карточке будет видно: объекты, выплачено, остаток к доплате.</p>' +
+        '<div class="empty-actions"><button class="btn primary" data-action="add-crew" type="button">+ Первая бригада</button></div></div>';
+    }
+    return;
+  }
+
+  list.innerHTML = items.map(c => {
+    const stats = crewStats(c.name);
+    const orderCount = stats.orders.length;
+    const debtText = stats.crewAmount > 0
+      ? '<div><span class="lbl">Осталось доплатить</span><b class="' + (stats.debt > 0 ? 'neg' : 'pos') + '">' + fmtMoney(Math.max(stats.debt, 0)) + '</b></div>'
+      : '<div><span class="lbl">Сумма договоров</span>не указана в заказах</div>';
+    return '<article class="card">' +
+      '<div class="card-top">' +
+        '<div><h3>' + esc(c.name) + '</h3>' +
+          '<div class="muted">' + orderCount + ' ' + plural(orderCount, 'объект', 'объекта', 'объектов') + '</div></div>' +
+        '<div class="actions">' +
+          '<button class="btn ghost small" data-action="edit-crew" data-id="' + esc(c.id) + '" type="button">Изменить</button>' +
+          '<button class="btn danger-ghost small" data-action="delete-crew" data-id="' + esc(c.id) + '" type="button">Удалить</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="meta">' +
+        (c.contact ? '<div><span class="lbl">Контакт</span>' + esc(c.contact) + '</div>' : '') +
+        '<div><span class="lbl">Выплачено</span><b class="pos">' + fmtMoney(stats.paid) + '</b></div>' +
+        (stats.crewAmount > 0 ? '<div><span class="lbl">Сумма по договорам</span>' + fmtMoney(stats.crewAmount) + '</div>' : '') +
+        debtText +
+        (c.note ? '<div class="wide"><span class="lbl">Заметка</span>' + esc(c.note) + '</div>' : '') +
+      '</div>' +
+    '</article>';
+  }).join('');
+}
+
+function fillCrewSuggestions() {
+  const datalist = $('#crew-suggestions');
+  if (!datalist) return;
+  datalist.innerHTML = (state.crews || [])
+    .map(c => '<option value="' + esc(c.name) + '">').join('');
+}
+
+function openCrewDialog(id) {
+  editingCrewId = id || null;
+  const form = $('#crew-form');
+  form.reset();
+  hideError('#crew-error');
+
+  const crew = id ? (state.crews || []).find(x => x.id === id) : null;
+  $('#crew-form-title').textContent = crew ? 'Изменить бригаду' : 'Новая бригада';
+
+  if (crew) {
+    form.elements['name'].value = crew.name || '';
+    form.elements['contact'].value = crew.contact || '';
+    form.elements['note'].value = crew.note || '';
+  }
+
+  $('#crew-dialog').showModal();
+  snapshotForm(form);
+  form.elements['name'].focus();
+}
+
+function submitCrew(event) {
+  event.preventDefault();
+  const form = event.target;
+  const name = form.elements['name'].value.trim();
+
+  if (!name) {
+    showError('#crew-error', 'Укажите название бригады.');
+    form.elements['name'].focus();
+    return;
+  }
+  hideError('#crew-error');
+
+  const data = {
+    name: name,
+    contact: form.elements['contact'].value.trim(),
+    note: form.elements['note'].value.trim()
+  };
+
+  if (editingCrewId) {
+    const crew = (state.crews || []).find(x => x.id === editingCrewId);
+    if (crew) Object.assign(crew, data);
+  } else {
+    state.crews = state.crews || [];
+    state.crews.push({ id: uid(), createdAt: Date.now(), ...data });
+  }
+
+  save();
+  $('#crew-dialog').close();
+  renderAll();
+}
+
+function deleteCrew(id) {
+  const crew = (state.crews || []).find(x => x.id === id);
+  if (!crew) return;
+  if (!confirm('Удалить бригаду «' + crew.name + '»? Заказы и выплаты сохранятся.')) return;
+  state.crews = (state.crews || []).filter(x => x.id !== id);
+  save();
+  renderAll();
+}
+
 /* ---------- Форма клиента ---------- */
 
 function fillClientSelect(selectedId) {
@@ -1033,6 +1267,7 @@ function openClientDialog(id) {
   }
 
   $('#client-dialog').showModal();
+  snapshotForm(form);
   form.elements['name'].focus();
 }
 
@@ -1083,6 +1318,92 @@ function deleteClient(id) {
   renderAll();
 }
 
+/* ---------- Шаблоны работ ---------- */
+
+function openTemplatesDialog() {
+  const form = $('#template-form');
+  form.reset();
+  form.elements['workType'].innerHTML = WORK_TYPES.map(t => '<option>' + esc(t) + '</option>').join('');
+  hideError('#template-error');
+  renderTemplates();
+  $('#templates-dialog').showModal();
+}
+
+function renderTemplates() {
+  const list = $('#templates-list');
+  const templates = state.workTemplates || [];
+
+  if (!templates.length) {
+    list.innerHTML = '<div class="empty"><div class="empty-icon">' + iconSvg('clipboard') + '</div>' +
+      '<p>Шаблонов пока нет. Добавьте типовую работу выше.</p></div>';
+    return;
+  }
+
+  list.innerHTML = templates.map(t =>
+    '<div class="stage-row">' +
+      '<div class="stage-row-name">' + esc(t.name) + '</div>' +
+      '<div class="stage-row-amount">' + fmtMoney(t.amount) + '</div>' +
+      '<span class="muted">' + esc(t.workType) + '</span>' +
+      '<button class="btn danger-ghost" type="button" data-action="delete-template" data-id="' + esc(t.id) + '">Удалить</button>' +
+    '</div>'
+  ).join('');
+}
+
+function submitTemplate(event) {
+  event.preventDefault();
+  const form = event.target;
+  const name = form.elements['name'].value.trim();
+
+  if (!name) {
+    showError('#template-error', 'Укажите название шаблона.');
+    form.elements['name'].focus();
+    return;
+  }
+  hideError('#template-error');
+
+  state.workTemplates = state.workTemplates || [];
+  state.workTemplates.push({
+    id: uid(),
+    name: name,
+    workType: form.elements['workType'].value,
+    amount: Math.max(0, Number(form.elements['amount'].value) || 0),
+    crew: form.elements['crew'].value.trim(),
+    note: form.elements['note'].value.trim(),
+    createdAt: Date.now()
+  });
+
+  save();
+  form.reset();
+  renderTemplates();
+  form.elements['name'].focus();
+}
+
+function deleteTemplate(id) {
+  if (!confirm('Удалить этот шаблон?')) return;
+  state.workTemplates = (state.workTemplates || []).filter(t => t.id !== id);
+  save();
+  renderTemplates();
+}
+
+function fillTemplateSelect() {
+  const select = $('#order-template');
+  select.innerHTML = '<option value="">— без шаблона —</option>' +
+    (state.workTemplates || []).map(t =>
+      '<option value="' + esc(t.id) + '">' + esc(t.name) + '</option>'
+    ).join('');
+}
+
+function applyTemplate(templateId) {
+  const template = (state.workTemplates || []).find(t => t.id === templateId);
+  if (!template) return;
+  const form = $('#order-form');
+  form.elements['object'].value = template.name;
+  form.elements['workType'].value = template.workType;
+  form.elements['amount'].value = template.amount || '';
+  form.elements['crew'].value = template.crew || '';
+  form.elements['note'].value = template.note || '';
+}
+
 /* ---------- Форма заказа ---------- */
 
 function openOrderDialog(id) {
@@ -1097,6 +1418,9 @@ function openOrderDialog(id) {
   form.reset();
   hideError('#order-error');
 
+  $('#order-template-wrap').hidden = !!id;
+  fillTemplateSelect();
+
   const order = id ? state.orders.find(x => x.id === id) : null;
   $('#order-form-title').textContent = order ? 'Заказ № ' + order.number : 'Новый заказ';
 
@@ -1110,6 +1434,7 @@ function openOrderDialog(id) {
     form.elements['amount'].value = (order.amount === 0 || order.amount) ? order.amount : '';
     form.elements['contractNo'].value = order.contractNo || '';
     form.elements['crew'].value = order.crew || '';
+    form.elements['crewAmount'].value = (order.crewAmount === 0 || order.crewAmount) ? order.crewAmount : '';
     form.elements['startDate'].value = order.startDate || '';
     form.elements['endDate'].value = order.endDate || '';
     form.elements['note'].value = order.note || '';
@@ -1120,6 +1445,7 @@ function openOrderDialog(id) {
   }
 
   $('#order-dialog').showModal();
+  snapshotForm(form);
   form.elements['object'].focus();
 }
 
@@ -1165,6 +1491,7 @@ function submitOrder(event) {
     amount: amount,
     contractNo: form.elements['contractNo'].value.trim(),
     crew: form.elements['crew'].value.trim(),
+    crewAmount: Math.max(0, Number(form.elements['crewAmount'].value) || 0),
     startDate: startDate,
     endDate: endDate,
     status: form.elements['status'].value,
@@ -1177,7 +1504,7 @@ function submitOrder(event) {
   } else {
     state.orders.push({
       id: uid(), number: number, createdAt: Date.now(),
-      payments: [], expenses: [], photos: [], ...data
+      payments: [], expenses: [], photos: [], stages: [], ...data
     });
     state.seq.order = Math.max(Number(state.seq.order) || 1, (parseInt(number, 10) || 0) + 1);
   }
@@ -1198,6 +1525,29 @@ function deleteOrder(id) {
   if (!confirm(message)) return;
 
   state.orders = state.orders.filter(x => x.id !== id);
+  save();
+  renderAll();
+}
+
+function duplicateOrder(id) {
+  const source = state.orders.find(x => x.id === id);
+  if (!source) return;
+
+  const number = nextOrderNumber();
+  const copy = {
+    ...source,
+    id: uid(),
+    number: number,
+    status: 'Новый',
+    createdAt: Date.now(),
+    payments: [],
+    expenses: [],
+    photos: [],
+    stages: (source.stages || []).map(s => ({ ...s, id: uid(), status: STAGE_STATUSES[0], createdAt: Date.now() }))
+  };
+
+  state.orders.push(copy);
+  state.seq.order = Math.max(Number(state.seq.order) || 1, (parseInt(number, 10) || 0) + 1);
   save();
   renderAll();
 }
@@ -1505,6 +1855,145 @@ function viewPhoto(photoId) {
   $('#photo-view-dialog').showModal();
 }
 
+/* ---------- Смета по этапам ---------- */
+
+let stagesOrderId = null;
+
+function stagesProgress(order) {
+  const stages = order.stages || [];
+  const total = stages.length;
+  const done = stages.filter(s => s.status === 'Завершён').length;
+  const sumAmount = stages.reduce((sum, s) => sum + (Number(s.amount) || 0), 0);
+  const sumDone = stages
+    .filter(s => s.status === 'Завершён')
+    .reduce((sum, s) => sum + (Number(s.amount) || 0), 0);
+  return {
+    total: total,
+    done: done,
+    sumAmount: sumAmount,
+    sumDone: sumDone,
+    pct: sumAmount > 0 ? Math.round((sumDone / sumAmount) * 100) : 0
+  };
+}
+
+function openStagesDialog(orderId) {
+  const order = state.orders.find(o => o.id === orderId);
+  if (!order) return;
+  stagesOrderId = orderId;
+  hideError('#stage-error');
+  $('#stage-form').reset();
+  renderStages();
+  $('#stages-dialog').showModal();
+}
+
+function renderStages() {
+  const order = state.orders.find(o => o.id === stagesOrderId);
+  if (!order) return;
+
+  $('#stages-title').textContent = 'Смета: № ' + (order.number || '—') + ' — ' + (order.object || 'Без названия');
+
+  const stages = order.stages || [];
+  const progress = stagesProgress(order);
+
+  // Прогресс
+  const progressEl = $('#stages-progress');
+  if (!stages.length) {
+    progressEl.innerHTML = '<div class="stages-progress-text">Этапов пока нет. Добавьте первый этап работ.</div>';
+  } else {
+    progressEl.innerHTML =
+      '<div class="stages-progress-text">Завершено ' + progress.done + ' из ' + progress.total +
+      ' этапов · ' + progress.pct + '% по сумме</div>' +
+      '<div class="stages-bar"><div class="stages-bar-fill" style="width:' + progress.pct + '%"></div></div>';
+  }
+
+  // Список этапов
+  const list = $('#stages-list');
+  if (!stages.length) {
+    list.innerHTML = '<div class="empty"><div class="empty-icon">' + iconSvg('clipboard') + '</div>' +
+      '<p>Разбейте договор на этапы: фундамент, стены, кровля, отделка. ' +
+      'У каждого этапа будет сумма и статус.</p></div>';
+  } else {
+    list.innerHTML = stages.map(s =>
+      '<div class="stage-row' + (s.status === 'Завершён' ? ' is-done' : '') + '">' +
+        '<div class="stage-row-name">' + esc(s.name) + '</div>' +
+        '<div class="stage-row-amount">' + fmtMoney(s.amount) + '</div>' +
+        '<select data-stage-status="' + esc(s.id) + '" aria-label="Статус этапа">' +
+          STAGE_STATUSES.map(st => '<option' + (st === s.status ? ' selected' : '') + '>' + esc(st) + '</option>').join('') +
+        '</select>' +
+        '<button class="btn danger-ghost" type="button" data-action="delete-stage" data-id="' + esc(s.id) + '">Удалить</button>' +
+      '</div>'
+    ).join('');
+  }
+
+  // Итоги
+  const contract = Number(order.amount) || 0;
+  const diff = contract - progress.sumAmount;
+  let totalHtml = '<div>Сумма сметы: <strong>' + fmtMoney(progress.sumAmount) + '</strong>' +
+    ' · Договор: <strong>' + fmtMoney(contract) + '</strong></div>';
+  if (stages.length && diff !== 0) {
+    totalHtml += '<div class="diff">Сумма этапов отличается от договора на ' + fmtMoney(Math.abs(diff)) +
+      (diff > 0 ? ' (договор больше)' : ' (смета больше)') + '.</div>';
+  } else if (stages.length) {
+    totalHtml += '<div class="ok">Сумма этапов совпадает с договором.</div>';
+  }
+  $('#stages-total').innerHTML = totalHtml;
+}
+
+function submitStage(event) {
+  event.preventDefault();
+  const order = state.orders.find(o => o.id === stagesOrderId);
+  if (!order) return;
+
+  const form = event.target;
+  const name = form.elements['name'].value.trim();
+  const amount = Number(form.elements['amount'].value) || 0;
+
+  if (!name) {
+    showError('#stage-error', 'Укажите название этапа.');
+    form.elements['name'].focus();
+    return;
+  }
+  if (amount <= 0) {
+    showError('#stage-error', 'Укажите сумму этапа больше нуля.');
+    form.elements['amount'].focus();
+    return;
+  }
+  hideError('#stage-error');
+
+  order.stages = order.stages || [];
+  order.stages.push({
+    id: uid(), name: name, amount: amount,
+    status: STAGE_STATUSES[0], createdAt: Date.now()
+  });
+
+  save();
+  form.reset();
+  renderStages();
+  renderOrders();
+  form.elements['name'].focus();
+}
+
+function setStageStatus(stageId, status) {
+  const order = state.orders.find(o => o.id === stagesOrderId);
+  if (!order || !STAGE_STATUSES.includes(status)) return;
+  const stage = (order.stages || []).find(s => s.id === stageId);
+  if (!stage) return;
+  stage.status = status;
+  save();
+  renderStages();
+  renderOrders();
+}
+
+function deleteStage(stageId) {
+  const order = state.orders.find(o => o.id === stagesOrderId);
+  if (!order) return;
+  if (!confirm('Удалить этот этап?')) return;
+  order.stages = (order.stages || []).filter(s => s.id !== stageId);
+  save();
+  renderStages();
+  renderOrders();
+}
+
 /* ---------- Настройки: реквизиты подрядчика ---------- */
 
 function openSettingsDialog() {
@@ -1514,6 +2003,7 @@ function openSettingsDialog() {
     if (form.elements[f]) form.elements[f].value = settings[f] || '';
   });
   updatePinStatus();
+  snapshotForm(form);
   $('#settings-dialog').showModal();
 }
 
@@ -1975,6 +2465,109 @@ function seedDemo() {
   renderAll();
 }
 
+/* ---------- Облачная синхронизация ---------- */
+
+let cloudApplyingRemote = false;
+
+function openCloudDialog() {
+  const session = cloudGetSession();
+  $('#cloud-logged-out').hidden = !!session;
+  $('#cloud-logged-in').hidden = !session;
+  hideError('#cloud-error');
+  if (session) {
+    $('#cloud-user').textContent = 'Вы вошли как: ' + (session.user.email || 'пользователь');
+    renderCloudStatus();
+  }
+  $('#cloud-dialog').showModal();
+}
+
+function renderCloudStatus() {
+  const el = $('#cloud-status');
+  if (!el) return;
+  if (!cloudGetSession()) {
+    el.textContent = 'Не вошли в облако.';
+    return;
+  }
+  el.textContent = cloudOnline
+    ? 'Облако доступно. Данные синхронизируются автоматически при изменениях.'
+    : 'Нет связи с облаком. Изменения сохраняются локально и отправятся при подключении.';
+}
+
+async function submitCloudSignIn(event) {
+  event.preventDefault();
+  const form = event.target;
+  const email = form.elements['email'].value.trim();
+  const password = form.elements['password'].value;
+
+  hideError('#cloud-error');
+  try {
+    await cloudSignIn(email, password);
+    await cloudSync();
+    $('#cloud-dialog').close();
+    form.reset();
+  } catch (e) {
+    showError('#cloud-error', e.message || 'Не удалось войти. Проверьте email и пароль.');
+  }
+}
+
+async function submitCloudSignUp() {
+  const form = $('#cloud-form');
+  const email = form.elements['email'].value.trim();
+  const password = form.elements['password'].value;
+
+  hideError('#cloud-error');
+  if (password.length < 6) {
+    showError('#cloud-error', 'Пароль должен быть не короче 6 символов.');
+    return;
+  }
+
+  try {
+    const session = await cloudSignUp(email, password);
+    if (session) {
+      await cloudSync();
+      $('#cloud-dialog').close();
+      form.reset();
+    } else {
+      showError('#cloud-error', 'Проверьте почту и подтвердите email, затем войдите.');
+    }
+  } catch (e) {
+    showError('#cloud-error', e.message || 'Не удалось создать аккаунт.');
+  }
+}
+
+function cloudLogout() {
+  cloudSignOut();
+  cloudOnline = false;
+  $('#cloud-dialog').close();
+}
+
+async function cloudSync() {
+  if (!cloudEnabled() || !cloudGetSession()) return;
+
+  try {
+    const remote = await cloudFetchState();
+    const localChange = readTs(CHANGE_AT_KEY);
+    const remoteTime = remote ? Date.parse(remote.updated_at) : 0;
+    const remoteState = remote ? remote.data : null;
+
+    if (remoteState && remoteTime > localChange) {
+      // Облачные данные новее — применяем их
+      cloudApplyingRemote = true;
+      state = sanitizeState(remoteState);
+      save();
+      cloudApplyingRemote = false;
+      renderAll();
+    } else if (localChange > remoteTime) {
+      // Локальные новее — отправляем в облако
+      await cloudSaveState(state);
+    }
+    cloudOnline = true;
+  } catch (e) {
+    cloudOnline = false;
+  }
+  renderCloudStatus();
+}
+
 /* ---------- События ---------- */
 
 function switchTab(name) {
@@ -2017,8 +2610,24 @@ function bindEvents() {
   $('#doc-type').addEventListener('change', renderDocPreview);
   $('#doc-print').addEventListener('click', printCurrentDoc);
   $('#photo-input').addEventListener('change', handlePhotoInput);
+  $('#stage-form').addEventListener('submit', submitStage);
+  $('#crew-form').addEventListener('submit', submitCrew);
+  $('#crew-search').addEventListener('input', renderCrews);
+  $('#template-form').addEventListener('submit', submitTemplate);
+  $('#order-template').addEventListener('change', event => {
+    if (event.target.value) applyTemplate(event.target.value);
+  });
+  $('#stages-list').addEventListener('change', event => {
+    const select = event.target.closest('[data-stage-status]');
+    if (select) setStageStatus(select.dataset.stageStatus, select.value);
+  });
 
   $('#btn-backup').addEventListener('click', downloadBackup);
+  $('#btn-cloud').addEventListener('click', openCloudDialog);
+  $('#cloud-form').addEventListener('submit', submitCloudSignIn);
+  $('#cloud-signup').addEventListener('click', submitCloudSignUp);
+  $('#cloud-logout').addEventListener('click', cloudLogout);
+  $('#cloud-sync-now').addEventListener('click', cloudSync);
   $('#reminder-backup').addEventListener('click', downloadBackup);
   $('#reminder-later').addEventListener('click', dismissBackupReminder);
   $('#import-file').addEventListener('change', importBackup);
@@ -2027,7 +2636,7 @@ function bindEvents() {
     const closeBtn = event.target.closest('[data-close]');
     if (closeBtn) {
       const dialog = document.getElementById(closeBtn.dataset.close);
-      if (dialog && dialog.open) dialog.close();
+      if (dialog && dialog.open && confirmClose(dialog)) dialog.close();
       return;
     }
 
@@ -2042,11 +2651,19 @@ function bindEvents() {
       case 'add-order': openOrderDialog(); break;
       case 'edit-order': openOrderDialog(id); break;
       case 'delete-order': deleteOrder(id); break;
+      case 'duplicate-order': duplicateOrder(id); break;
       case 'money-order': openMoneyDialog(id); break;
+      case 'stages-order': openStagesDialog(id); break;
       case 'docs-order': openDocsDialog(id); break;
       case 'photos-order': openPhotosDialog(id); break;
       case 'view-photo': viewPhoto(id); break;
       case 'delete-photo': deletePhoto(id); break;
+      case 'delete-stage': deleteStage(id); break;
+      case 'add-crew': openCrewDialog(); break;
+      case 'edit-crew': openCrewDialog(id); break;
+      case 'delete-crew': deleteCrew(id); break;
+      case 'open-templates': openTemplatesDialog(); break;
+      case 'delete-template': deleteTemplate(id); break;
       case 'delete-op': deleteOperation(btn.dataset.type, btn.dataset.order, id); break;
       case 'seed': seedDemo(); break;
     }
@@ -2054,7 +2671,10 @@ function bindEvents() {
 
   $$('dialog.modal').forEach(dialog => {
     dialog.addEventListener('click', event => {
-      if (event.target === dialog) dialog.close();
+      if (event.target === dialog && confirmClose(dialog)) dialog.close();
+    });
+    dialog.addEventListener('cancel', event => {
+      if (!confirmClose(dialog)) event.preventDefault();
     });
   });
 }
@@ -2068,4 +2688,5 @@ document.addEventListener('DOMContentLoaded', () => {
   bindEvents();
   renderAll();
   checkLock();
+  cloudSync();
 });

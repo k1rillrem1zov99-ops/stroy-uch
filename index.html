@@ -47,10 +47,11 @@
       </div>
     </div>
     <nav class="tabs" aria-label="Разделы">
-      <button class="tab active" data-tab="clients" type="button">Клиенты</button>
-      <button class="tab" data-tab="orders" type="button">Заказы<span class="tab-badge" id="tab-orders-badge" hidden></span></button>
-      <button class="tab" data-tab="money" type="button">Деньги</button>
-      <button class="tab" data-tab="reports" type="button">Отчёты</button>
+      <button class="tab active" data-tab="clients" type="button"><svg class="tab-ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Клиенты</button>
+      <button class="tab" data-tab="orders" type="button"><svg class="tab-ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6"/><path d="M9 16h4"/></svg>Заказы<span class="tab-badge" id="tab-orders-badge" hidden></span></button>
+      <button class="tab" data-tab="money" type="button"><svg class="tab-ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>Деньги</button>
+      <button class="tab" data-tab="reports" type="button"><svg class="tab-ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15v-4"/><path d="M12 15V8"/><path d="M17 15v-6"/></svg>Отчёты</button>
+      <button class="tab" data-tab="crews" type="button"><svg class="tab-ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-3-3Z"/><path d="m16 8 4 4"/></svg>Бригады</button>
     </nav>
   </header>
 
@@ -113,6 +114,7 @@
           <option value="Отменён">Отменён</option>
         </select>
         <button class="btn primary" data-action="add-order" type="button">+ Заказ</button>
+        <button class="btn ghost" data-action="open-templates" type="button">Шаблоны</button>
       </div>
       <p class="hint">Сумма договоров считается без отменённых заказов.</p>
       <div id="orders-list" class="list"></div>
@@ -153,6 +155,17 @@
       <p class="hint">Выберите заказ в списке — откроется окно, где вносятся полученные деньги и расходы.
       Прибыль и долги считаются без отменённых заказов.</p>
       <div id="money-list" class="list"></div>
+    </section>
+
+    <!-- БРИГАДЫ -->
+    <section id="panel-crews" class="panel" hidden>
+      <div class="toolbar">
+        <input id="crew-search" class="search" type="search" placeholder="Поиск по бригадам…" autocomplete="off">
+        <button class="btn primary" data-action="add-crew" type="button">+ Бригада</button>
+      </div>
+      <p class="hint">Выплаты считаются по расходам «Бригада» в заказах.
+      Остаток — если в заказе указана сумма бригаде.</p>
+      <div id="crews-list" class="list"></div>
     </section>
 
     <!-- ОТЧЁТЫ -->
@@ -232,6 +245,7 @@
       Данные хранятся только в этом браузере. Делайте резервную копию.
     </div>
     <div class="foot-actions">
+      <button id="btn-cloud" class="btn ghost" type="button">Облако</button>
       <button id="btn-settings" class="btn ghost" type="button">Настройки</button>
       <button id="btn-backup" class="btn ghost" type="button">Скачать копию</button>
       <label class="btn ghost" for="import-file">Загрузить копию</label>
@@ -283,6 +297,12 @@
         <button type="button" class="icon-btn" data-close="order-dialog" aria-label="Закрыть">✕</button>
       </div>
       <div class="grid">
+        <label class="field span2" id="order-template-wrap">
+          <span>Заполнить из шаблона</span>
+          <select id="order-template">
+            <option value="">— без шаблона —</option>
+          </select>
+        </label>
         <label class="field">
           <span>Номер заказа</span>
           <input name="number" readonly>
@@ -325,7 +345,12 @@
         </label>
         <label class="field">
           <span>Бригада / исполнитель</span>
-          <input name="crew" maxlength="120" placeholder="Бригада Сергея">
+          <input name="crew" maxlength="120" placeholder="Бригада Сергея" list="crew-suggestions">
+          <datalist id="crew-suggestions"></datalist>
+        </label>
+        <label class="field">
+          <span>Сумма бригаде, ₽</span>
+          <input name="crewAmount" type="number" min="0" step="1000" placeholder="0">
         </label>
         <label class="field">
           <span>Дата начала</span>
@@ -558,6 +583,157 @@
     </div>
   </dialog>
 
+  <!-- Смета по этапам -->
+  <dialog id="stages-dialog" class="modal modal-wide">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="stages-title">Смета по этапам</h2>
+        <button type="button" class="icon-btn" data-close="stages-dialog" aria-label="Закрыть">✕</button>
+      </div>
+
+      <div id="stages-progress" class="stages-progress"></div>
+
+      <form id="stage-form" class="stage-add" novalidate>
+        <label class="field stage-name">
+          <span>Название этапа</span>
+          <input name="name" maxlength="120" placeholder="Например: фундамент, стены, кровля">
+        </label>
+        <label class="field">
+          <span>Сумма, ₽</span>
+          <input name="amount" type="number" min="1" step="1000" placeholder="0">
+        </label>
+        <button class="btn primary" type="submit">+ Этап</button>
+      </form>
+      <p class="form-error" id="stage-error" hidden></p>
+
+      <div class="stages-wrap">
+        <div id="stages-list" class="stages-list"></div>
+      </div>
+
+      <div id="stages-total" class="stages-total"></div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" data-close="stages-dialog">Закрыть</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Форма бригады -->
+  <dialog id="crew-dialog" class="modal">
+    <form id="crew-form" class="modal-card" novalidate>
+      <div class="modal-head">
+        <h2 id="crew-form-title">Новая бригада</h2>
+        <button type="button" class="icon-btn" data-close="crew-dialog" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="grid">
+        <label class="field span2">
+          <span>Название / ФИО <b>*</b></span>
+          <input name="name" maxlength="120" required placeholder="Бригада Сергея">
+        </label>
+        <label class="field span2">
+          <span>Контакт</span>
+          <input name="contact" maxlength="80" placeholder="+7 900 000-00-00">
+        </label>
+        <label class="field span2">
+          <span>Заметка</span>
+          <textarea name="note" rows="3" maxlength="400" placeholder="Специализация, условия оплаты"></textarea>
+        </label>
+      </div>
+      <p class="form-error" id="crew-error" hidden>Укажите название бригады.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" data-close="crew-dialog">Отмена</button>
+        <button type="submit" class="btn primary">Сохранить</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Шаблоны работ -->
+  <dialog id="templates-dialog" class="modal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Шаблоны работ</h2>
+        <button type="button" class="icon-btn" data-close="templates-dialog" aria-label="Закрыть">✕</button>
+      </div>
+      <p class="hint" style="padding:12px 18px 0;margin:0">Сохраните типовые работы —
+      при создании заказа поля заполнятся автоматически.</p>
+      <form id="template-form" class="stage-add" novalidate>
+        <label class="field stage-name">
+          <span>Название</span>
+          <input name="name" maxlength="120" placeholder="Плитка 50 м²">
+        </label>
+        <label class="field">
+          <span>Вид работ</span>
+          <select name="workType"></select>
+        </label>
+        <label class="field">
+          <span>Сумма, ₽</span>
+          <input name="amount" type="number" min="0" step="1000" placeholder="0">
+        </label>
+        <label class="field">
+          <span>Бригада</span>
+          <input name="crew" maxlength="120" placeholder="Необязательно">
+        </label>
+        <label class="field">
+          <span>Заметка</span>
+          <input name="note" maxlength="200" placeholder="Необязательно">
+        </label>
+        <button class="btn primary" type="submit">+ Шаблон</button>
+      </form>
+      <p class="form-error" id="template-error" hidden></p>
+      <div class="stages-wrap">
+        <div id="templates-list" class="stages-list"></div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" data-close="templates-dialog">Закрыть</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Облачная синхронизация -->
+  <dialog id="cloud-dialog" class="modal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Облачная синхронизация</h2>
+        <button type="button" class="icon-btn" data-close="cloud-dialog" aria-label="Закрыть">✕</button>
+      </div>
+
+      <div id="cloud-logged-out">
+        <form id="cloud-form" class="modal-card-form">
+          <div class="grid">
+            <p class="hint span2">Войдите, чтобы синхронизировать данные между
+            компьютером и телефоном. Данные видны только вам.</p>
+            <label class="field span2">
+              <span>Email</span>
+              <input name="email" type="email" required autocomplete="username" placeholder="you@example.com">
+            </label>
+            <label class="field span2">
+              <span>Пароль</span>
+              <input name="password" type="password" required minlength="6" autocomplete="current-password" placeholder="Ваш пароль">
+            </label>
+          </div>
+          <p class="form-error" id="cloud-error" hidden></p>
+          <div class="modal-actions">
+            <button id="cloud-signup" class="btn ghost" type="button">Регистрация</button>
+            <button class="btn primary" type="submit">Войти</button>
+          </div>
+        </form>
+      </div>
+
+      <div id="cloud-logged-in" hidden>
+        <div class="grid">
+          <p class="hint span2" id="cloud-user"></p>
+          <p class="hint span2" id="cloud-status"></p>
+        </div>
+        <div class="modal-actions">
+          <button id="cloud-logout" class="btn ghost" type="button">Выйти</button>
+          <button id="cloud-sync-now" class="btn primary" type="button">Синхронизировать</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="supabase-config.js"></script>
+  <script src="cloud.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

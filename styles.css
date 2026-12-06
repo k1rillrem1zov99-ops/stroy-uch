@@ -3,9 +3,11 @@
 :root {
   --bg: #eef3ee;
   --card: #ffffff;
+  --card-2: #fbfdfb;
   --text: #14231b;
   --muted: #5f7467;
   --line: #dce7dd;
+  --line-soft: #e9f0ea;
   --accent: #0f7a4f;
   --accent-dark: #0a5c3b;
   --accent-soft: #e7f4ec;
@@ -13,11 +15,13 @@
   --deep-2: #0e5a41;
   --gold: #c9a227;
   --danger: #dc2626;
-  --radius: 16px;
-  --shadow: 0 1px 2px rgba(10, 61, 47, .05), 0 8px 24px rgba(10, 61, 47, .07);
-  --shadow-hover: 0 2px 4px rgba(10, 61, 47, .06), 0 14px 34px rgba(10, 61, 47, .12);
+  --radius: 18px;
+  --radius-sm: 12px;
+  --shadow: 0 1px 2px rgba(10, 61, 47, .04), 0 10px 28px rgba(10, 61, 47, .06);
+  --shadow-hover: 0 2px 4px rgba(10, 61, 47, .05), 0 16px 40px rgba(10, 61, 47, .11);
   --grad-deep: linear-gradient(135deg, #0a3d2f 0%, #0e5a41 55%, #12714f 100%);
   --grad-accent: linear-gradient(135deg, #12885a 0%, #0a5c3b 100%);
+  --grad-card: linear-gradient(180deg, #ffffff 0%, #fbfdfb 100%);
 }
 
 * { box-sizing: border-box; }
@@ -108,18 +112,19 @@ p { margin: 0; }
   color: rgba(255, 255, 255, .72);
   font: inherit;
   font-weight: 500;
-  padding: 12px 16px;
-  border-bottom: 2px solid transparent;
+  padding: 10px 16px;
+  margin-bottom: 6px;
+  border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
-  min-height: 44px;
-  transition: color .15s ease, border-color .15s ease, background .15s ease;
+  min-height: 40px;
+  transition: color .15s ease, background .15s ease;
 }
-.tab:hover { color: #fff; background: rgba(255, 255, 255, .06); }
+.tab:hover { color: #fff; background: rgba(255, 255, 255, .08); }
 .tab.active {
-  color: #fff;
-  border-bottom-color: #fff;
-  background: rgba(255, 255, 255, .08);
+  color: var(--deep);
+  background: #fff;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .12);
 }
 
 .tab-badge {
@@ -139,6 +144,13 @@ p { margin: 0; }
 }
 .tab-badge.is-danger { background: #ef4444; color: #fff; }
 .tab-badge[hidden] { display: none; }
+
+.tab-ico {
+  width: 18px;
+  height: 18px;
+  vertical-align: -3px;
+  margin-right: 6px;
+}
 
 /* ---------- Требует внимания ---------- */
 
@@ -227,18 +239,19 @@ p { margin: 0; }
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #0f172a;
+  background: var(--grad-deep);
   padding: 20px;
 }
 .lock-screen[hidden] { display: none; }
 .lock-card {
   background: #fff;
-  border-radius: 16px;
-  padding: 28px 26px;
+  border-radius: 20px;
+  padding: 30px 26px;
   width: min(340px, 100%);
   text-align: center;
   display: grid;
   gap: 10px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .25);
 }
 .lock-icon { color: var(--accent); }
 .lock-icon svg { width: 40px; height: 40px; }
@@ -285,18 +298,19 @@ main {
 
 .search, .select {
   flex: 1 1 220px;
-  min-height: 44px;
+  min-height: 46px;
   padding: 10px 14px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   background: var(--card);
   font: inherit;
   color: inherit;
   outline: none;
+  transition: border-color .15s ease, box-shadow .15s ease;
 }
 .search:focus, .select:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(14, 122, 78, .16);
+  box-shadow: 0 0 0 4px rgba(15, 122, 79, .12);
 }
 .select { flex: 0 1 190px; cursor: pointer; }
 
@@ -311,13 +325,13 @@ main {
   gap: 6px;
   min-height: 44px;
   padding: 10px 18px;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   border: 1px solid transparent;
   font: inherit;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: background .15s, color .15s, border-color .15s;
+  transition: background .15s, color .15s, border-color .15s, box-shadow .15s;
 }
 .btn.primary {
   background: var(--grad-accent);
@@ -386,10 +400,10 @@ main {
 .list { display: grid; gap: 12px; }
 
 .card {
-  background: var(--card);
-  border: 1px solid var(--line);
+  background: var(--grad-card);
+  border: 1px solid var(--line-soft);
   border-radius: var(--radius);
-  padding: 18px;
+  padding: 18px 20px;
   box-shadow: var(--shadow);
   transition: box-shadow .18s ease, transform .18s ease, border-color .18s ease;
 }
@@ -435,6 +449,9 @@ main {
 
 .order .order-id { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .order .num { font-weight: 700; font-size: 15px; color: var(--muted); }
+.order-sum-wrap { display: flex; align-items: center; gap: 14px; }
+.pay-ring { flex: 0 0 auto; display: inline-flex; }
+.pay-ring svg { display: block; }
 .order-sum { font-weight: 700; font-size: 18px; white-space: nowrap; }
 .order-object { margin-bottom: 10px; }
 .note {
@@ -450,10 +467,11 @@ main {
 
 .badge {
   display: inline-block;
-  padding: 3px 10px;
+  padding: 4px 11px;
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
+  letter-spacing: .1px;
   white-space: nowrap;
 }
 .badge.new    { background: #eef2f7; color: #475569; }
@@ -465,12 +483,12 @@ main {
 /* ---------- Пустые состояния ---------- */
 
 .empty {
-  border: 2px dashed var(--line);
+  border: 1.5px dashed var(--line);
   border-radius: var(--radius);
-  padding: 40px 20px;
+  padding: 44px 20px;
   text-align: center;
   color: var(--muted);
-  background: rgba(255, 255, 255, .5);
+  background: rgba(255, 255, 255, .55);
 }
 .empty-icon { margin-bottom: 10px; color: var(--accent); }
 .empty-icon .svg-icon { width: 52px; height: 52px; }
@@ -502,15 +520,15 @@ main {
 
 .modal {
   border: 0;
-  border-radius: 18px;
+  border-radius: 20px;
   padding: 0;
   width: min(620px, 100vw - 24px);
   max-height: calc(100vh - 24px);
-  box-shadow: 0 20px 60px rgba(15, 23, 42, .3);
+  box-shadow: 0 24px 70px rgba(10, 61, 47, .28);
   background: var(--card);
   color: var(--text);
 }
-.modal::backdrop { background: rgba(15, 23, 42, .45); }
+.modal::backdrop { background: rgba(10, 40, 30, .45); backdrop-filter: blur(2px); }
 .modal[open] { animation: pop .16s ease-out; }
 @keyframes pop {
   from { transform: translateY(8px); opacity: .6; }
@@ -554,7 +572,7 @@ main {
   min-height: 42px;
   padding: 9px 12px;
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   font: inherit;
   color: inherit;
   background: #fff;
@@ -563,7 +581,7 @@ main {
 .field textarea { resize: vertical; min-height: 70px; }
 .field input:focus, .field select:focus, .field textarea:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(217, 119, 6, .15);
+  box-shadow: 0 0 0 4px rgba(15, 122, 79, .12);
 }
 .field input[readonly] { background: var(--bg); color: var(--muted); }
 
@@ -593,10 +611,11 @@ main {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
-  margin-top: 10px;
-  padding: 10px 12px;
-  background: var(--bg);
-  border-radius: 10px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: var(--accent-soft);
+  border: 1px solid #d8ebdd;
+  border-radius: var(--radius-sm);
   font-size: 14px;
 }
 .money-row b { display: block; font-size: 15px; }
@@ -860,6 +879,82 @@ main {
   background: #111;
 }
 .photo-view-body img { max-width: 100%; max-height: 75vh; display: block; }
+
+/* ---------- Смета по этапам ---------- */
+
+.stages-progress {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--accent-soft);
+}
+.stages-progress-text { font-size: 14px; font-weight: 600; color: var(--deep); margin-bottom: 8px; }
+.stages-bar {
+  height: 10px;
+  border-radius: 999px;
+  background: #dce7dd;
+  overflow: hidden;
+}
+.stages-bar-fill {
+  height: 100%;
+  background: var(--grad-accent);
+  border-radius: 999px;
+  transition: width .25s ease;
+}
+
+.stage-add {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  padding: 14px 18px 0;
+}
+.stage-add .stage-name { flex: 1 1 240px; }
+.stage-add .field { min-width: 140px; }
+#stage-error { margin: 8px 18px 0; }
+
+.stage-summary {
+  margin-top: 12px;
+  display: grid;
+  gap: 6px;
+}
+.stage-summary-text { font-size: 13px; color: var(--muted); font-weight: 600; }
+.stage-summary .stages-bar { height: 8px; }
+
+.stages-wrap { padding: 14px 18px; overflow-y: auto; }
+.stages-list { display: grid; gap: 8px; }
+.stage-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: #fff;
+}
+.stage-row.is-done { background: var(--accent-soft); }
+.stage-row-name { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+.stage-row-amount { font-weight: 700; white-space: nowrap; font-size: 14px; }
+.stage-row select {
+  min-height: 36px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  background: #fff;
+}
+.stage-row .btn { min-height: 32px; padding: 4px 9px; font-size: 12px; }
+
+.stages-total {
+  padding: 12px 18px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  display: grid;
+  gap: 4px;
+}
+.stages-total .diff { color: #92400e; }
+.stages-total .ok { color: var(--accent-dark); }
 
 /* ---------- Телефон ---------- */
 
